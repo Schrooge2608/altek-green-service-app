@@ -12,7 +12,8 @@ import {
   ChevronRight, 
   ArrowLeft,
   ShieldCheck,
-  MapPin
+  MapPin,
+  Cpu
 } from 'lucide-react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
@@ -66,6 +67,14 @@ const pillars = [
     icon: Factory,
     color: 'bg-stone-500',
     href: '/mining/ponds/mpe/dry-mining',
+    buttonText: 'View Equipment'
+  },
+  {
+    name: 'Common Essential MCC',
+    description: 'Common essential motor control center and switchgear.',
+    icon: Cpu,
+    color: 'bg-indigo-600',
+    href: '/mining/ponds/mpe/common-essential-mcc',
     buttonText: 'View Equipment'
   }
 ];

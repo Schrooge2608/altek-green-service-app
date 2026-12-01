@@ -41,7 +41,7 @@ const formSchema = z.object({
   equipmentId: z.string().min(1, 'Equipment ID is required'),
   equipmentName: z.string().min(1, 'Equipment name is required'),
   plant: z.enum(['Mining', 'Smelter']),
-  division: z.enum(["Boosters", "Dredgers", "Pump Stations", "MSP", "Roaster", "Char Plant", "Smelter", "Iron Injection", "Stripping Crane", "Slag plant", "North Screen", "UPS/BTU's", "MPC Dry Mining", "MPE Dry Mining", "Concentrator Plant", "Surge Bin", "Tails Boosters", "Cons Boosters", "Dry Mining"]).optional(),
+  division: z.enum(["Boosters", "Dredgers", "Pump Stations", "MSP", "Roaster", "Char Plant", "Smelter", "Iron Injection", "Stripping Crane", "Slag plant", "North Screen", "UPS/BTU's", "MPC Dry Mining", "MPE Dry Mining", "Concentrator Plant", "Surge Bin", "Tails Boosters", "Cons Boosters", "Dry Mining", "Common Essential MCC"]).optional(),
   location: z.string().min(1, 'Location is required'),
   imageUrl: z.string().optional(),
   
@@ -390,8 +390,8 @@ function EquipmentFormContent() {
     }
   }
 
-  const miningDivisions = (backendConfig.entities.Equipment.properties.division.enum || []).filter(d => ["Boosters", "Dredgers", "Pump Stations", "UPS/BTU's", "MPC Dry Mining", "MPE Dry Mining", "Concentrator Plant", "Surge Bin", "Tails Boosters", "Cons Boosters", "Dry Mining"].includes(d));
-  const smelterDivisions = (backendConfig.entities.Equipment.properties.division.enum || []).filter(d => !["Boosters", "Dredgers", "Pump Stations", "UPS/BTU's", "MPC Dry Mining", "MPE Dry Mining", "Concentrator Plant", "Surge Bin", "Tails Boosters", "Cons Boosters", "Dry Mining"].includes(d));
+  const miningDivisions = (backendConfig.entities.Equipment.properties.division.enum || []).filter(d => ["Boosters", "Dredgers", "Pump Stations", "UPS/BTU's", "MPC Dry Mining", "MPE Dry Mining", "Concentrator Plant", "Surge Bin", "Tails Boosters", "Cons Boosters", "Dry Mining", "Common Essential MCC"].includes(d));
+  const smelterDivisions = (backendConfig.entities.Equipment.properties.division.enum || []).filter(d => !["Boosters", "Dredgers", "Pump Stations", "UPS/BTU's", "MPC Dry Mining", "MPE Dry Mining", "Concentrator Plant", "Surge Bin", "Tails Boosters", "Cons Boosters", "Dry Mining", "Common Essential MCC"].includes(d));
 
 
   return (
@@ -503,7 +503,7 @@ function EquipmentFormContent() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Plant</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                    <Select onValueChange={field.onChange} value={field.value ?? ''}>
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue placeholder="Select a plant" />
@@ -525,7 +525,7 @@ function EquipmentFormContent() {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Division</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <Select onValueChange={field.onChange} value={field.value ?? ''}>
                         <FormControl>
                           <SelectTrigger>
                             <SelectValue placeholder="Select a division" />
@@ -547,7 +547,7 @@ function EquipmentFormContent() {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Division</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <Select onValueChange={field.onChange} value={field.value ?? ''}>
                         <FormControl>
                           <SelectTrigger>
                             <SelectValue placeholder="Select a division" />

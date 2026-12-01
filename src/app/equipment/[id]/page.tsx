@@ -345,6 +345,7 @@ export default function EquipmentDetail() {
     if (eq.mcc === 'MPE Tails Boosters MCC') return '/mining/ponds/mpe/tails-boosters/mcc';
     if (eq.mcc === 'MPE Cons Boosters MCC') return '/mining/ponds/mpe/cons-boosters/mcc';
     if (eq.mcc === 'MPE Dry Mining') return '/mining/ponds/mpe/dry-mining';    
+    if (eq.mcc === 'MPE Common Essential MCC' || eq.mcc === 'Common Essential MCC') return '/mining/ponds/mpe/common-essential-mcc';
     // MPD
     if (eq.mcc === 'MPD Dredger MCC') return '/mining/ponds/mpd/dredgers/mcc';
     if (eq.mcc === 'MPD Surge Bin MCC') return '/mining/ponds/mpd/surge-bin/mcc';

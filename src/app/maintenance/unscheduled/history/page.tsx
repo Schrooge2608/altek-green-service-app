@@ -16,7 +16,7 @@ const MINING_PONDS: Record<string, string[]> = {
   'MPB': [],
   'MPC': ['Dredgers', 'Surge Bin', 'Concentrator Plant', 'Tail Booster', 'Cons Boosters', 'MPC Dry Mining'],
   'MPD': ['Dredger', 'Surge Bin', 'Concentrator Plant', 'Tail Boosters', 'Cons Boosters'],
-  'MPE': ['Dredge 1', 'Dredge 2', 'Surge Bin', 'Concentrator Plant', 'Tail Booster', 'Cons Booster', 'MPE Dry Mining']
+  'MPE': ['Dredge 1', 'Dredge 2', 'Surge Bin', 'Concentrator Plant', 'Tail Booster', 'Cons Booster', 'MPE Dry Mining', 'Common Essential MCC']
 };
 const PUMP_STATIONS = ['Nhlabane', 'Pozzolan', 'Monzi', 'Return Water Boosters'];
 const SMELTER_SECTIONS = ['MSP Roaster', 'Char Plant', 'Smelter', 'Iron Injection', 'Stripping Cranes', 'Slag Plant', 'North Screen'];
