@@ -8,13 +8,13 @@ import { Loader2, Sparkles, FileText, Copy, Save, Calendar as CalendarIcon, Prin
 import { Badge } from '@/components/ui/badge';
 import { useFirestore, useUser, useMemoFirebase, useDoc } from '@/firebase';
 import { collection, serverTimestamp, addDoc, query, where, getDocs, doc } from 'firebase/firestore';
-import type { GeneratedReport, Breakdown, CompletedSchedule, DailyDiary, Equipment, User, FieldServiceReport } from '@/lib/types';
+import type { GeneratedReport, Breakdown, CompletedSchedule, DailyDiary, Equipment, User, FieldServiceReport, Timesheet, TimesheetEntry } from '@/lib/types';
 import { generateReport, type ReportInput } from '@/ai/flows/generate-report-flow';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
 import { DateRange } from 'react-day-picker';
-import { format, startOfWeek, endOfWeek, startOfDay, endOfDay, getISOWeek } from 'date-fns';
+import { format, startOfWeek, endOfWeek, startOfDay, endOfDay, getISOWeek, subMonths, addMonths } from 'date-fns';
 import { cn, formatMarkdownTables } from '@/lib/utils';
 import { generateSmartPagedPdf } from '@/lib/pdf-utils';
 import { useRouter } from 'next/navigation';
@@ -23,6 +23,30 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import Image from 'next/image';
 
+interface AttendanceJobRefRecord {
+    date: string;
+    jobRef: string;
+    normalShift: string;
+    calloutShift: string;
+    ntHours: number;
+    otHours: number;
+}
+
+interface TechnicianAttendanceRecord {
+    userId: string;
+    userName: string;
+    role: string;
+    rtbsNumber: string;
+    sapNumber: string;
+    department: string;
+    section: string;
+    totalDaysLogged: number;
+    totalNormalHours: number;
+    totalOvertimeHours: number;
+    totalCalloutDays: number;
+    jobRefEntries: AttendanceJobRefRecord[];
+}
+
 interface AggregatedData {
     newBreakdowns: Breakdown[];
     closedBreakdowns: Breakdown[];
@@ -30,6 +54,8 @@ interface AggregatedData {
     dailyDiaries: DailyDiary[];
     equipment: Equipment[];
     fieldServiceReports: FieldServiceReport[];
+    attendanceRecords: TechnicianAttendanceRecord[];
+    attendanceEntryCount: number;
 }
 
 const sanitizeForServer = (data: any): any => {
@@ -390,14 +416,163 @@ export default function GenerateReportPage() {
             
             const equipmentQuery = collection(firestore, 'equipment');
 
-            const [newBreakdownsSnap, closedBreakdownsSnap, schedulesSnap, diariesSnap, fsrSnap, equipmentSnap] = await Promise.all([
+            // Expand payroll period window by 1 month on each side so payroll cycles overlapping the date range are included
+            const periodStart = format(subMonths(date.from, 1), 'yyyy-MM');
+            const periodEnd = format(addMonths(effectiveTo, 1), 'yyyy-MM');
+            const timesheetsQuery = query(
+                collection(firestore, 'timesheets'),
+                where('period', '>=', periodStart),
+                where('period', '<=', periodEnd)
+            );
+            const usersQuery = collection(firestore, 'users');
+
+            const [newBreakdownsSnap, closedBreakdownsSnap, schedulesSnap, diariesSnap, fsrSnap, equipmentSnap, timesheetsSnap, usersSnap] = await Promise.all([
                 getDocs(newBreakdownsQuery),
                 getDocs(closedBreakdownsQuery),
                 getDocs(schedulesQuery),
                 getDocs(diariesQuery),
                 getDocs(fsrQuery),
                 getDocs(equipmentQuery),
+                getDocs(timesheetsQuery),
+                getDocs(usersQuery),
             ]);
+
+            const usersList = usersSnap.docs.map(d => ({ id: d.id, ...d.data() } as User));
+            const usersById = new Map<string, User>(usersList.map(u => [u.id, u]));
+
+            const timesheetsList = timesheetsSnap.docs.map(d => ({ id: d.id, ...d.data() } as Timesheet));
+
+            const getJobRefText = (entry?: TimesheetEntry): string => {
+                if (!entry) return '';
+                const parts = [entry.overtimeReason, entry.comments]
+                    .map(v => (typeof v === 'string' ? v.trim() : ''))
+                    .filter(Boolean);
+                return Array.from(new Set(parts)).join(' | ');
+            };
+
+            const hasMeaningfulTimesheetData = (entry?: TimesheetEntry): boolean => {
+                if (!entry) return false;
+                return !!(
+                    (entry.normalIn && entry.normalIn !== '--:--') ||
+                    (entry.normalOut && entry.normalOut !== '--:--') ||
+                    (entry.calloutIn && entry.calloutIn !== '--:--') ||
+                    (entry.calloutOut && entry.calloutOut !== '--:--') ||
+                    Number(entry.calculatedNT || 0) > 0 ||
+                    Number(entry.calculatedOT15 || 0) > 0 ||
+                    Number(entry.calculatedOT20 || 0) > 0 ||
+                    getJobRefText(entry).length > 0
+                );
+            };
+
+            // Group and deduplicate entries per technician and date within [startDate, endDate]
+            const entriesByUser = new Map<string, { fallbackName: string; byDate: Map<string, TimesheetEntry> }>();
+            timesheetsList.forEach(ts => {
+                if (!ts.userId) return;
+                if (!entriesByUser.has(ts.userId)) {
+                    entriesByUser.set(ts.userId, {
+                        fallbackName: ts.userName || 'Unknown Technician',
+                        byDate: new Map<string, TimesheetEntry>(),
+                    });
+                }
+                const bucket = entriesByUser.get(ts.userId)!;
+                if (ts.userName && (!bucket.fallbackName || bucket.fallbackName === 'Unknown Technician')) {
+                    bucket.fallbackName = ts.userName;
+                }
+                (ts.entries || []).forEach(entry => {
+                    if (!entry?.date || entry.date < startDate || entry.date > endDate) return;
+                    const existing = bucket.byDate.get(entry.date);
+                    if (!existing) {
+                        bucket.byDate.set(entry.date, entry);
+                    } else {
+                        const existingHasJobRef = getJobRefText(existing).length > 0;
+                        const newHasJobRef = getJobRefText(entry).length > 0;
+                        if ((!existingHasJobRef && newHasJobRef) || (!hasMeaningfulTimesheetData(existing) && hasMeaningfulTimesheetData(entry))) {
+                            bucket.byDate.set(entry.date, entry);
+                        }
+                    }
+                });
+            });
+
+            // Also ensure technical staff from users collection appear even if they have no timesheets in the range
+            usersList.forEach(u => {
+                const isTech =
+                    u.role?.includes('Technician') ||
+                    u.role?.includes('Engineer') ||
+                    u.role?.includes('Technologist') ||
+                    u.timesheetEnabled === true;
+                if (isTech && !entriesByUser.has(u.id)) {
+                    entriesByUser.set(u.id, {
+                        fallbackName: u.name || 'Unknown Technician',
+                        byDate: new Map<string, TimesheetEntry>(),
+                    });
+                }
+            });
+
+            let attendanceEntryCount = 0;
+            const attendanceRecords: TechnicianAttendanceRecord[] = Array.from(entriesByUser.entries())
+                .map(([userId, { fallbackName, byDate }]) => {
+                    const userProfile = usersById.get(userId);
+                    let totalDaysLogged = 0;
+                    let totalNormalHours = 0;
+                    let totalOvertimeHours = 0;
+                    let totalCalloutDays = 0;
+                    const jobRefEntries: AttendanceJobRefRecord[] = [];
+
+                    const sortedDates = Array.from(byDate.keys()).sort();
+                    sortedDates.forEach(dateKey => {
+                        const entry = byDate.get(dateKey)!;
+                        if (!hasMeaningfulTimesheetData(entry)) return;
+                        attendanceEntryCount += 1;
+
+                        const validNormalIn = entry.normalIn && entry.normalIn !== '--:--' ? entry.normalIn : '';
+                        const validNormalOut = entry.normalOut && entry.normalOut !== '--:--' ? entry.normalOut : '';
+                        const validCalloutIn = entry.calloutIn && entry.calloutIn !== '--:--' ? entry.calloutIn : '';
+                        const validCalloutOut = entry.calloutOut && entry.calloutOut !== '--:--' ? entry.calloutOut : '';
+
+                        const ntHours = Number(entry.calculatedNT || 0);
+                        const otHours = Number(entry.calculatedOT15 || 0) + Number(entry.calculatedOT20 || 0);
+                        const jobRef = getJobRefText(entry);
+
+                        if (ntHours > 0 || (validNormalIn && validNormalOut)) {
+                            totalDaysLogged += 1;
+                        }
+                        if (validCalloutIn && validCalloutOut) {
+                            totalCalloutDays += 1;
+                        }
+                        totalNormalHours += ntHours;
+                        totalOvertimeHours += otHours;
+
+                        const normalShift = validNormalIn || validNormalOut ? `${validNormalIn || '--:--'}-${validNormalOut || '--:--'}` : '';
+                        const calloutShift = validCalloutIn || validCalloutOut ? `${validCalloutIn || '--:--'}-${validCalloutOut || '--:--'}` : '';
+
+                        if (jobRef.length > 0 || calloutShift.length > 0 || otHours > 0) {
+                            jobRefEntries.push({
+                                date: dateKey,
+                                jobRef,
+                                normalShift,
+                                calloutShift,
+                                ntHours: Number(ntHours.toFixed(1)),
+                                otHours: Number(otHours.toFixed(1)),
+                            });
+                        }
+                    });
+
+                    return {
+                        userId,
+                        userName: userProfile?.name || fallbackName,
+                        role: userProfile?.role || '',
+                        rtbsNumber: userProfile?.rtbsNumber || '',
+                        sapNumber: userProfile?.sapNumber || '',
+                        department: userProfile?.department || '',
+                        section: userProfile?.section || '',
+                        totalDaysLogged,
+                        totalNormalHours: Number(totalNormalHours.toFixed(1)),
+                        totalOvertimeHours: Number(totalOvertimeHours.toFixed(1)),
+                        totalCalloutDays,
+                        jobRefEntries,
+                    };
+                })
+                .sort((a, b) => a.userName.localeCompare(b.userName));
 
             const fetchedData: AggregatedData = {
                 newBreakdowns: newBreakdownsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Breakdown)),
@@ -412,6 +587,8 @@ export default function GenerateReportPage() {
                 }),
                 fieldServiceReports: fsrSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as FieldServiceReport)),
                 equipment: equipmentSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Equipment)),
+                attendanceRecords,
+                attendanceEntryCount,
             };
 
             setAggregatedData(fetchedData);
@@ -513,6 +690,7 @@ export default function GenerateReportPage() {
             dailyDiaries: minimalDiaries as any,
             fieldServiceReports: minimalFSRs as any,
             equipment: criticalEquipment as any,
+            attendanceRecords: aggregatedData.attendanceRecords || [],
         };
                 try {
             const result = await generateReport(reportInput);
@@ -689,7 +867,7 @@ export default function GenerateReportPage() {
                     <CardHeader>
                         <CardTitle className="text-sm uppercase tracking-widest font-bold text-muted-foreground">Data Summary</CardTitle>
                     </CardHeader>
-                    <CardContent className="grid grid-cols-2 md:grid-cols-7 gap-4">
+                    <CardContent className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4">
                         <div className="p-3 bg-slate-50 rounded border text-center">
                             <p className="text-xs text-muted-foreground uppercase font-bold mb-1">New</p>
                             <p className="text-xl font-bold">{aggregatedData.newBreakdowns.length}</p>
@@ -719,6 +897,10 @@ export default function GenerateReportPage() {
                         <div className="p-3 bg-slate-50 rounded border text-center">
                             <p className="text-xs text-muted-foreground uppercase font-bold mb-1">Assets</p>
                             <p className="text-xl font-bold">{aggregatedData.equipment.length}</p>
+                        </div>
+                        <div className="p-3 bg-slate-50 rounded border text-center">
+                            <p className="text-[10px] sm:text-xs text-muted-foreground uppercase font-bold mb-1 leading-tight">Attendance</p>
+                            <p className="text-xl font-bold">{aggregatedData.attendanceEntryCount}</p>
                         </div>
                     </CardContent>
                 </Card>

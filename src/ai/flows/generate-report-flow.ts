@@ -89,6 +89,30 @@ const EquipmentSchema = z.object({
   flag: safeStringSchema,
 }).passthrough();
 
+const TimesheetJobRefEntrySchema = z.object({
+  date: safeStringSchema,
+  jobRef: safeStringSchema,
+  normalShift: safeStringSchema,
+  calloutShift: safeStringSchema,
+  ntHours: z.number().optional().default(0),
+  otHours: z.number().optional().default(0),
+});
+
+const TechnicianAttendanceSchema = z.object({
+  userId: safeStringSchema,
+  userName: safeStringSchema,
+  role: safeStringSchema,
+  rtbsNumber: safeStringSchema,
+  sapNumber: safeStringSchema,
+  department: safeStringSchema,
+  section: safeStringSchema,
+  totalDaysLogged: z.number().optional().default(0),
+  totalNormalHours: z.number().optional().default(0),
+  totalOvertimeHours: z.number().optional().default(0),
+  totalCalloutDays: z.number().optional().default(0),
+  jobRefEntries: z.array(TimesheetJobRefEntrySchema).optional().default([]),
+});
+
 
 const ReportInputSchema = z.object({
   startDate: z.string().describe('The start date for the report period (e.g., yyyy-MM-dd).'),
@@ -100,6 +124,7 @@ const ReportInputSchema = z.object({
   dailyDiaries: z.array(DailyDiarySchema).describe("A list of all daily diaries, which may contain unscheduled work."),
   fieldServiceReports: z.array(FieldServiceReportSchema).describe("A list of all Field Service Reports (FSRs) logged during the period."),
   equipment: z.array(EquipmentSchema).describe("A complete list of all equipment assets in the database."),
+  attendanceRecords: z.array(TechnicianAttendanceSchema).optional().default([]).describe("Time & Attendance (timesheet) records per technician for the period, including Job Ref entries where leave (Annual Leave, Sick Leave, Family Responsibility Leave, etc.), public holidays, fatigue shifts, and callout references are logged."),
 });
 export type ReportInput = z.infer<typeof ReportInputSchema>;
 
@@ -150,6 +175,33 @@ export async function generateReport(
       }));
     }
 
+    // Ensure attendanceRecords (Time & Attendance / Timesheets) are sanitized
+    if (Array.isArray(safeInput.attendanceRecords)) {
+      safeInput.attendanceRecords = safeInput.attendanceRecords.map((a: any) => ({
+        userId: toSafeString(a.userId || ''),
+        userName: toSafeString(a.userName || 'Unknown'),
+        role: toSafeString(a.role || ''),
+        rtbsNumber: toSafeString(a.rtbsNumber || ''),
+        sapNumber: toSafeString(a.sapNumber || ''),
+        department: toSafeString(a.department || ''),
+        section: toSafeString(a.section || ''),
+        totalDaysLogged: Number(a.totalDaysLogged || 0),
+        totalNormalHours: Number(a.totalNormalHours || 0),
+        totalOvertimeHours: Number(a.totalOvertimeHours || 0),
+        totalCalloutDays: Number(a.totalCalloutDays || 0),
+        jobRefEntries: Array.isArray(a.jobRefEntries) ? a.jobRefEntries.map((e: any) => ({
+          date: toSafeString(e?.date || ''),
+          jobRef: toSafeString(e?.jobRef || ''),
+          normalShift: toSafeString(e?.normalShift || ''),
+          calloutShift: toSafeString(e?.calloutShift || ''),
+          ntHours: Number(e?.ntHours || 0),
+          otHours: Number(e?.otHours || 0),
+        })) : [],
+      }));
+    } else {
+      safeInput.attendanceRecords = [];
+    }
+
     const result = await generateReportFlow(safeInput);
     if (result && typeof result.report === 'string') {
       result.report = formatMarkdownTables(result.report);
@@ -175,7 +227,7 @@ const prompt = ai.definePrompt({
     ],
   },
   prompt: `{{#if customQuery}}
-You are the Altek Green Technical Reporting Agent. Your job is to convert rough notes, WhatsApp messages, Field Service Reports (FSRs), Daily Diaries, and raw data into formal, professional engineering reports.
+You are the Altek Green Technical Reporting Agent. Your job is to convert rough notes, WhatsApp messages, Field Service Reports (FSRs), Daily Diaries, Time & Attendance (Timesheet) logs, and raw data into formal, professional engineering and operational reports.
 Always write in the third person or passive voice (e.g., 'Diagnostics were performed' instead of 'I performed diagnostics').
 Never use filler text or conversational openings. Output exactly the format and structure requested by the user prompt.
 
@@ -261,6 +313,22 @@ Field Service Reports:
 {{/each}}
 {{else}}
 (No Field Service Reports logged for this period)
+{{/if}}
+
+Time & Attendance / Timesheets (NOTE: Leave entries such as Annual Leave, Sick Leave, Family Responsibility Leave, Study/Unpaid Leave, Absent, Fatigue Shift, Public Holidays, and Callout job descriptions are logged in the "Job Ref" column below. Paid leave days automatically populate standard normal shift hours in the timesheet, so always inspect the Job Ref entries below to identify and count leave days and exact dates):
+{{#if attendanceRecords.length}}
+{{#each attendanceRecords}}
+- Technician: {{this.userName}}{{#if this.role}} | Role: {{this.role}}{{/if}}{{#if this.rtbsNumber}} | RTBS/ID: {{this.rtbsNumber}}{{/if}}{{#if this.sapNumber}} | SAP: {{this.sapNumber}}{{/if}}{{#if this.department}} | Dept: {{this.department}}{{/if}}{{#if this.section}} | Section: {{this.section}}{{/if}} | Logged Days: {{this.totalDaysLogged}} | NT: {{this.totalNormalHours}}h | OT: {{this.totalOvertimeHours}}h | Callouts: {{this.totalCalloutDays}}
+  {{#if this.jobRefEntries.length}}
+  {{#each this.jobRefEntries}}
+  * {{this.date}} | Job Ref: "{{this.jobRef}}"{{#if this.normalShift}} | Shift: {{this.normalShift}}{{/if}}{{#if this.calloutShift}} | Callout: {{this.calloutShift}}{{/if}} | NT: {{this.ntHours}}h, OT: {{this.otHours}}h
+  {{/each}}
+  {{else}}
+  * (No Job Ref / Leave / Callout entries recorded in this period)
+  {{/if}}
+{{/each}}
+{{else}}
+(No Time & Attendance / timesheet records logged for this period)
 {{/if}}
 ---
 
