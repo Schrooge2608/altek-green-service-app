@@ -11,7 +11,6 @@ import { useFirebase } from '@/firebase';
 import { doc, updateDoc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import type { VSD } from '@/lib/types';
-import { ScrollArea } from '@/components/ui/scroll-area';
 
 const ABB_MODELS: Record<string, string[]> = {
   "ACS 600": [
@@ -93,10 +92,10 @@ export function EditVsdForm({ vsd }: { vsd: VSD }) {
           <Pencil className="h-4 w-4" />
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[85vh] overflow-hidden flex flex-col">
+      <DialogContent className="max-h-[90vh] overflow-hidden flex flex-col">
         <DialogHeader><DialogTitle>Edit VSD Details</DialogTitle></DialogHeader>
-        <ScrollArea className="flex-grow">
-          <div className="grid gap-4 py-4 pr-4">
+        <div className="flex-auto min-h-0 overflow-y-auto px-1">
+          <div className="grid gap-4 py-2">
             
             <div className="grid gap-2">
               <Label>Manufacturer</Label>
@@ -204,8 +203,8 @@ export function EditVsdForm({ vsd }: { vsd: VSD }) {
               </>
             )}
           </div>
-        </ScrollArea>
-        <DialogFooter className="mt-4">
+        </div>
+        <DialogFooter className="pt-2">
           <Button onClick={handleSave} disabled={isSaving}>
             {isSaving ? <Loader2 className="animate-spin mr-2 h-4 w-4" /> : <Save className="mr-2 h-4 w-4" />}
             Save

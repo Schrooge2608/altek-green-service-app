@@ -485,6 +485,7 @@ export default function EquipmentDetail() {
     await updateDoc(eqRef, {
         upsType: 'Unspecified',
         upsBrand: 'Unspecified',
+        upsModel: '',
         batteryType: 'Unspecified',
         batteryQuantity: 0,
         batteryExpiryDate: '',
@@ -498,6 +499,7 @@ export default function EquipmentDetail() {
     await updateDoc(eqRef, {
         upsType: '',
         upsBrand: '',
+        upsModel: '',
         batteryType: '',
         batteryQuantity: null,
         batteryExpiryDate: '',
@@ -624,11 +626,13 @@ export default function EquipmentDetail() {
                       </CardHeader>
                       <CardContent className="grid md:grid-cols-2 gap-4 p-4 text-sm">
                           <DetailRow label="Type" value={eq.upsType} />
+                          <DetailRow label="Brand" value={eq.upsBrand} />
+                          <DetailRow label="Model Number" value={eq.upsModel} />
+                          <DetailRow label="Serial Number" value={eq.upsSerialNumber} />
                           <DetailRow label="Battery Type" value={eq.batteryType} />
                           <DetailRow label="Battery Quantity" value={eq.batteryQuantity} />
                           <DetailRow label="Date of Expiry (Battery)" value={eq.batteryExpiryDate} />
                           <DetailRow label="Date Replaced (Battery)" value={eq.lastBatteryReplacement} />
-                          <DetailRow label="Serial Number" value={eq.upsSerialNumber} />
                       </CardContent>
                   </Card>
               </div>
@@ -697,11 +701,12 @@ export default function EquipmentDetail() {
                           <CardContent className="grid md:grid-cols-2 gap-4 p-4 text-sm">
                               <DetailRow label="Type" value={eq.upsType} />
                               <DetailRow label="Brand" value={eq.upsBrand} />
+                              <DetailRow label="Model Number" value={eq.upsModel} />
+                              <DetailRow label="Serial Number" value={eq.upsSerialNumber} />
                               <DetailRow label="Battery Type" value={eq.batteryType} />
                               <DetailRow label="Battery Quantity" value={eq.batteryQuantity} />
                               <DetailRow label="Date of Expiry (Battery)" value={eq.batteryExpiryDate} />
                               <DetailRow label="Date Replaced (Battery)" value={eq.lastBatteryReplacement} />
-                              <DetailRow label="Serial Number" value={eq.upsSerialNumber} />
                           </CardContent>
                       </Card>
                   ) : (
